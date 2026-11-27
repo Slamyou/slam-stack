@@ -1,0 +1,15 @@
+services:
+  trackr:
+    build: .
+    container_name: trackr
+    restart: unless-stopped
+    environment:
+      TRACKR_SECRET_KEY: ${TRACKR_SECRET_KEY}
+      TRACKR_DB: /app/data/trackr.sqlite3
+      TRACKR_HTTPS: "0"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - trackr_data:/app/data
+volumes:
+  trackr_data:

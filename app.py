@@ -1,0 +1,222 @@
+import os, sqlite3, secrets
+from datetime import datetime
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, abort
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask_wtf.csrf import CSRFProtect
+
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.environ.get("TRACKR_DB", os.path.join(APP_DIR, "data", "trackr.sqlite3"))
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
+app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.environ.get("TRACKR_SECRET_KEY") or secrets.token_hex(32),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("TRACKR_HTTPS", "0") == "1",
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+)
+csrf = CSRFProtect(app)
+
+CATEGORIES = ["PEDs", "Peptides", "Supplements", "PCT / Ancillaries"]
+SEED = {
+    "PEDs": ["Testosterone Cypionate", "Deca (Nandrolone Decanoate)", "Equipoise", "Dianabol", "Anavar"],
+    "Peptides": ["Retatrutide", "BPC-157", "GHK-Cu", "Melanotan II", "TB-500", "CJC-1295 (No DAC) + Ipamorelin"],
+    "Supplements": ["Vitamin D3 + K2", "Zinc", "Vitamin B12", "Magnesium", "Omega-3", "Creatine", "Citrulline Malate", "Ashwagandha", "Cialis (Tadalafil)"],
+    "PCT / Ancillaries": ["Nolvadex (Tamoxifen)", "Anastrozole"],
+}
+
+def db():
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+def init_db():
+    with db() as con:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL, name TEXT NOT NULL, status TEXT DEFAULT 'Planned',
+            dose TEXT DEFAULT '', unit TEXT DEFAULT 'mg', frequency TEXT DEFAULT '',
+            administrations_week TEXT DEFAULT '', route TEXT DEFAULT '', start_date TEXT DEFAULT '',
+            end_date TEXT DEFAULT '', next_date TEXT DEFAULT '', notes TEXT DEFAULT '',
+            track_inventory INTEGER DEFAULT 0, stock_qty TEXT DEFAULT '', stock_unit TEXT DEFAULT '',
+            pack_size TEXT DEFAULT '', expiry TEXT DEFAULT '', reorder_at TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        """)
+        count = con.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+        if count == 0:
+            for category, names in SEED.items():
+                for name in names:
+                    con.execute("INSERT INTO products(category,name) VALUES(?,?)", (category, name))
+
+def setting(key):
+    with db() as con:
+        row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else None
+
+def set_setting(key, value):
+    with db() as con:
+        con.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key,value))
+
+def logged_in():
+    return bool(session.get("admin"))
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not logged_in():
+            flash("Please sign in to make changes.", "warning")
+            return redirect(url_for("login", next=request.path))
+        return fn(*args, **kwargs)
+    return wrapper
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    return response
+
+@app.context_processor
+def inject_globals():
+    return {"is_admin": logged_in(), "categories": CATEGORIES, "admin_configured": bool(setting("admin_hash"))}
+
+@app.route("/")
+def index():
+    with db() as con:
+        rows = con.execute("SELECT * FROM products ORDER BY CASE category WHEN 'PEDs' THEN 1 WHEN 'Peptides' THEN 2 WHEN 'Supplements' THEN 3 ELSE 4 END, name").fetchall()
+    grouped = {c: [dict(r) for r in rows if r["category"] == c] for c in CATEGORIES}
+    active = sum(1 for r in rows if r["status"] == "Active")
+    upcoming = []
+    today = datetime.now().date().isoformat()
+    for r in rows:
+        if r["next_date"]:
+            try:
+                delta = (datetime.fromisoformat(r["next_date"]).date() - datetime.now().date()).days
+                if 0 <= delta <= 7:
+                    upcoming.append(dict(r))
+            except ValueError:
+                pass
+    low_stock = [dict(r) for r in rows if r["track_inventory"] and r["stock_qty"] and r["reorder_at"]]
+    def is_low(r):
+        try: return float(r["stock_qty"]) <= float(r["reorder_at"])
+        except (ValueError, TypeError): return False
+    low_stock = [r for r in low_stock if is_low(r)]
+    return render_template("index.html", grouped=grouped, total=len(rows), active=active, upcoming=upcoming, low_stock=low_stock)
+
+@app.route("/setup", methods=["GET","POST"])
+def setup():
+    if setting("admin_hash"):
+        return redirect(url_for("index"))
+    if request.method == "POST":
+        password = request.form.get("password","")
+        confirm = request.form.get("confirm","")
+        if len(password) < 12:
+            flash("Choose a password with at least 12 characters.", "danger")
+        elif password != confirm:
+            flash("The passwords do not match.", "danger")
+        else:
+            set_setting("admin_hash", generate_password_hash(password))
+            session["admin"] = True
+            flash("Admin password created. Editing is now protected.", "success")
+            return redirect(url_for("index"))
+    return render_template("auth.html", mode="setup")
+
+@app.route("/login", methods=["GET","POST"])
+def login():
+    if request.method == "POST":
+        stored = setting("admin_hash")
+        password = request.form.get("password","")
+        if stored and check_password_hash(stored, password):
+            session.clear()
+            session["admin"] = True
+            session.permanent = True
+            flash("Signed in. Editing controls are enabled.", "success")
+            return redirect(request.args.get("next") or url_for("index"))
+        flash("Incorrect password.", "danger")
+    return render_template("auth.html", mode="login")
+
+@app.route("/logout", methods=["POST"])
+@admin_required
+def logout():
+    session.clear()
+    flash("Signed out. The app is read-only again.", "success")
+    return redirect(url_for("index"))
+
+@app.route("/product/save", methods=["POST"])
+@admin_required
+def save_product():
+    pid = request.form.get("id","").strip()
+    category = request.form.get("category","")
+    name = request.form.get("name","").strip()
+    if category not in CATEGORIES or not name:
+        flash("A valid category and product name are required.", "danger")
+        return redirect(url_for("index"))
+    fields = {
+        "category": category, "name": name,
+        "status": request.form.get("status","Planned"),
+        "dose": request.form.get("dose","").strip(),
+        "unit": request.form.get("unit","mg"),
+        "frequency": request.form.get("frequency","").strip(),
+        "administrations_week": request.form.get("administrations_week","").strip(),
+        "route": request.form.get("route","").strip(),
+        "start_date": request.form.get("start_date",""),
+        "end_date": request.form.get("end_date",""),
+        "next_date": request.form.get("next_date",""),
+        "notes": request.form.get("notes","").strip(),
+        "track_inventory": 1 if request.form.get("track_inventory") == "on" else 0,
+        "stock_qty": request.form.get("stock_qty","").strip(),
+        "stock_unit": request.form.get("stock_unit","").strip(),
+        "pack_size": request.form.get("pack_size","").strip(),
+        "expiry": request.form.get("expiry",""),
+        "reorder_at": request.form.get("reorder_at","").strip(),
+    }
+    with db() as con:
+        if pid:
+            existing = con.execute("SELECT id FROM products WHERE id=?", (pid,)).fetchone()
+            if not existing: abort(404)
+            con.execute("""UPDATE products SET category=:category,name=:name,status=:status,dose=:dose,unit=:unit,
+                frequency=:frequency,administrations_week=:administrations_week,route=:route,start_date=:start_date,
+                end_date=:end_date,next_date=:next_date,notes=:notes,track_inventory=:track_inventory,
+                stock_qty=:stock_qty,stock_unit=:stock_unit,pack_size=:pack_size,expiry=:expiry,reorder_at=:reorder_at
+                WHERE id=:id""", {**fields,"id":pid})
+        else:
+            cols = ",".join(fields.keys())
+            vals = ",".join(":"+k for k in fields.keys())
+            con.execute(f"INSERT INTO products({cols}) VALUES({vals})", fields)
+    flash("Product saved.", "success")
+    return redirect(url_for("index"))
+
+@app.route("/product/<int:pid>/delete", methods=["POST"])
+@admin_required
+def delete_product(pid):
+    with db() as con:
+        con.execute("DELETE FROM products WHERE id=?", (pid,))
+    flash("Product deleted.", "success")
+    return redirect(url_for("index"))
+
+@app.route("/calculator")
+def calculator():
+    return render_template("calculator.html")
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    return jsonify({"name":"Slam\' Stack Personal Manager","short_name":"Slam\' Stack","start_url":"/","display":"standalone","background_color":"#171421","theme_color":"#171421","icons":[{
+    "src":"/static/slam-stack-logo.jpg",
+    "sizes":"any",
+    "type":"image/jpeg",
+    "purpose":"any"
+}]})
+
+@app.route("/health")
+def health():
+    return {"status":"ok"}
+
+init_db()

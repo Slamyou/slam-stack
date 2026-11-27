@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<section class="hero"><div><div class="eyebrow">QUICK TOOL</div><h1>Dosage calculator<span>.</span></h1><p>Unit and volume arithmetic only. It does not recommend or validate a dose.</p></div></section>
+<div class="calc-layout"><section class="calc-card"><div class="eyebrow">CALCULATION MODE</div><div class="segmented"><button class="seg active" id="modeVial" onclick="setMode('vial')">Reconstituted vial</button><button class="seg" id="modeLiquid" onclick="setMode('liquid')">Premixed liquid</button></div>
+<div id="vialInputs" class="calc-grid"><label>Total product amount<input id="vialAmount" type="number" min="0" step="any" placeholder="e.g. 10"></label><label>Product unit<select id="vialUnit"><option>mg</option><option>mcg</option></select></label><label>Final liquid volume (ml)<input id="finalVolume" type="number" min="0" step="any" placeholder="e.g. 2"></label></div>
+<div id="liquidInputs" class="calc-grid" hidden><label>Concentration<input id="concentration" type="number" min="0" step="any" placeholder="e.g. 300"></label><label>Concentration unit<select id="concentrationUnit"><option value="mg/ml">mg/ml</option><option value="mcg/ml">mcg/ml</option></select></label></div>
+<div class="calc-grid target"><label>Target amount<input id="targetAmount" type="number" min="0" step="any" placeholder="Enter target amount"></label><label>Target unit<select id="targetUnit"><option>mg</option><option>mcg</option></select></label></div>
+<button class="btn primary calculate" onclick="calculate()">Calculate volume</button>
+<div class="result" id="calcResult"><small>VOLUME TO WITHDRAW</small><strong>—</strong><span>Enter the values above to calculate.</span></div>
+<div class="result-sub" id="syringeResults" hidden><div><small>U-100 scale</small><strong id="u100">—</strong><span>units</span></div><div><small>U-40 scale</small><strong id="u40">—</strong><span>units</span></div></div>
+<p class="disclaimer">Important: Check the product label, final concentration, units and instructions independently. This calculator does not confirm product identity, sterility, compatibility, dose appropriateness or injection technique. Only use syringe-unit conversions when the syringe calibration is confirmed.</p></section></div>
+{% endblock %}

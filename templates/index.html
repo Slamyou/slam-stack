@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <div><div class="eyebrow">PERSONAL PERFORMANCE MANAGER</div><h1>Your tracker<span>.</span></h1><p>Everything in one place. Public viewing · password-protected editing.</p></div>
+  <div class="hero-actions">
+    {% if is_admin %}<span class="admin-pill">EDITING UNLOCKED</span><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn ghost">Lock editing</button></form>
+    {% else %}<a class="btn ghost" href="{{ url_for('login') }}">Admin sign in</a>{% endif %}
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><small>PRODUCTS</small><strong>{{ total }}</strong><span>Across all categories</span></div>
+  <div class="stat"><small>ACTIVE</small><strong>{{ active }}</strong><span>Marked active</span></div>
+  <div class="stat"><small>UPCOMING</small><strong>{{ upcoming|length }}</strong><span>Planned in next 7 days</span></div>
+  <div class="stat"><small>LOW STOCK</small><strong>{{ low_stock|length }}</strong><span>Optional inventory flags</span></div>
+</section>
+<div class="section-head"><div><div class="eyebrow">YOUR LIBRARY</div><h2>Products & compounds</h2></div>{% if is_admin %}<button class="btn primary" onclick="openProduct()">＋ Add product</button>{% endif %}</div>
+<div class="category-grid">
+{% for category, items in grouped.items() %}
+  <section class="category-card">
+    <div class="category-title"><div><span class="category-dot dot-{{ loop.index }}"></span><h3>{{ category }}</h3></div><span class="count">{{ items|length }} items</span></div>
+    {% for p in items %}
+      <article class="product">
+        <div class="product-main">
+          <div><strong>{{ p.name }}</strong><div class="meta">{{ p.status }}{% if p.dose %} · {{ p.dose }} {{ p.unit }}{% endif %}{% if p.frequency %} · {{ p.frequency }}{% endif %}</div></div>
+          <span class="status status-{{ p.status|lower|replace(' ','-') }}">{{ p.status }}</span>
+        </div>
+        {% if p.route or p.next_date or p.notes %}<div class="product-extra">{% if p.route %}<span>{{ p.route }}</span>{% endif %}{% if p.next_date %}<span>Next: {{ p.next_date }}</span>{% endif %}{% if p.notes %}<p>{{ p.notes }}</p>{% endif %}</div>{% endif %}
+        {% if p.track_inventory %}<div class="inventory-line">Inventory: {{ p.stock_qty or "Not entered" }} {{ p.stock_unit }}{% if p.pack_size %} · Pack/vial: {{ p.pack_size }}{% endif %}{% if p.expiry %} · Exp: {{ p.expiry }}{% endif %}</div>{% endif %}
+        {% if is_admin %}<div class="row-actions"><button class="text-btn" onclick='editProduct({{ p|tojson }})'>Edit</button><form method="post" action="{{ url_for('delete_product',pid=p.id) }}" onsubmit="return confirm('Delete {{ p.name|e }}?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-btn danger-text">Delete</button></form></div>{% endif %}
+      </article>
+    {% else %}<p class="empty">No products yet.</p>{% endfor %}
+  </section>
+{% endfor %}
+</div>
+{% if is_admin %}
+<div class="modal-backdrop" id="productModal" hidden>
+  <div class="modal">
+    <div class="modal-head"><div><div class="eyebrow">PRODUCT DETAILS</div><h2 id="modalTitle">Add product</h2></div><button class="close" onclick="closeProduct()">×</button></div>
+    <form method="post" action="{{ url_for('save_product') }}" class="product-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" id="f-id">
+      <div class="form-grid">
+        <label>Category<select name="category" id="f-category" required>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+        <label>Product name<input name="name" id="f-name" required></label>
+        <label>Status<select name="status" id="f-status"><option>Planned</option><option>Active</option><option>Paused</option><option>Discontinued</option></select></label>
+        <label>Dose per administration<input name="dose" id="f-dose" type="number" min="0" step="any" placeholder="Leave blank if unknown"></label>
+        <label>Dose unit<select name="unit" id="f-unit"><option>mg</option><option>mcg</option><option>g</option><option>IU</option><option>ml</option><option>tablet</option><option>capsule</option><option>scoop</option><option>serving</option><option>unit</option></select></label>
+        <label>Frequency<input name="frequency" id="f-frequency" placeholder="e.g. daily, twice weekly"></label>
+        <label>Administrations per week<input name="administrations_week" id="f-administrations_week" type="number" min="0" step="any" placeholder="Optional numeric value"></label>
+        <label>Route / form<input name="route" id="f-route" placeholder="Optional"></label>
+        <label>Start date<input name="start_date" id="f-start_date" type="date"></label>
+        <label>End date<input name="end_date" id="f-end_date" type="date"></label>
+        <label>Next planned date<input name="next_date" id="f-next_date" type="date"></label>
+        <label class="full">Notes<textarea name="notes" id="f-notes" rows="2"></textarea></label>
+      </div>
+      <div class="inventory-toggle"><label class="check"><input type="checkbox" name="track_inventory" id="f-track_inventory" onchange="toggleInventory()"> Track inventory for this product</label></div>
+      <div id="inventoryFields" class="form-grid inventory-fields" hidden>
+        <label>Quantity on hand<input name="stock_qty" id="f-stock_qty" type="number" min="0" step="any"></label>
+        <label>Stock unit<input name="stock_unit" id="f-stock_unit" placeholder="vials, tablets, bottles"></label>
+        <label>Pack / vial size<input name="pack_size" id="f-pack_size" placeholder="Optional"></label>
+        <label>Expiry date<input name="expiry" id="f-expiry" type="date"></label>
+        <label>Reorder alert at<input name="reorder_at" id="f-reorder_at" type="number" min="0" step="any"></label>
+      </div>
+      <div class="modal-actions"><button type="button" class="btn ghost" onclick="closeProduct()">Cancel</button><button class="btn primary">Save product</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
