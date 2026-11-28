@@ -10,9 +10,13 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("TRACKR_DB", os.path.join(APP_DIR, "data", "trackr.sqlite3"))
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
+SECRET_KEY = os.environ.get("TRACKR_SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("TRACKR_SECRET_KEY must be set in the deployment environment")
+
 app = Flask(__name__)
 app.config.update(
-    SECRET_KEY=os.environ.get("TRACKR_SECRET_KEY") or secrets.token_hex(32),
+    SECRET_KEY=SECRET_KEY,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("TRACKR_HTTPS", "0") == "1",
