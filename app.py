@@ -78,6 +78,40 @@ def init_db():
                 ("regimen_update_20261128", "completed")
             )
 
+
+        # One-time update of the complete recorded regimen
+        if not con.execute("SELECT 1 FROM settings WHERE key='regimen_update_20261128b'").fetchone():
+            updates = [
+                ("250", "mcg", "Daily", "Melanotan II"),
+                ("40", "mg", "Daily", "Dianabol"),
+                ("300", "mg", "Weekly", "Testosterone Cypionate"),
+                ("2.5", "mg", "Daily", "GHK-Cu"),
+                ("750", "mcg", "Every 4 days", "Retatrutide"),
+                ("4.5", "units", "Daily", "CJC-1295 (No DAC) + Ipamorelin"),
+                ("200", "mg", "Weekly", "Deca (Nandrolone Decanoate)"),
+                ("10", "mg", "Daily", "Cialis (Tadalafil)"),
+            ]
+            for dose, unit, frequency, name in updates:
+                con.execute(
+                    "UPDATE products SET dose=?, unit=?, frequency=? WHERE name=?",
+                    (dose, unit, frequency, name)
+                )
+
+            # All products in Supplements are recorded as daily
+            con.execute(
+                "UPDATE products SET frequency='Daily' WHERE category='Supplements'"
+            )
+
+            # Keep Cialis in the PEDs category
+            con.execute(
+                "UPDATE products SET category='PEDs' WHERE name='Cialis (Tadalafil)'"
+            )
+
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("regimen_update_20261128b", "completed")
+            )
+
 def setting(key):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
