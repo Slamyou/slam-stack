@@ -53,6 +53,16 @@ def init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         );
         """)
+        if not con.execute("SELECT 1 FROM settings WHERE key='admin_password_reset_20261128'").fetchone():
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("admin_hash", "pbkdf2:sha256:600000$d4536a6949eb0b05dddf424ba968c4c7$86fb28a37417966c5c7ae85e2c75e917f9348b7586de8ff59d94c70fb240dbaf")
+            )
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("admin_password_reset_20261128", "completed")
+            )
+
         count = con.execute("SELECT COUNT(*) FROM products").fetchone()[0]
         if count == 0:
             for category, names in SEED.items():
