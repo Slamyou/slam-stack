@@ -8,4 +8,4 @@ USER tracker
 ENV TRACKR_DB=/app/data/trackr.sqlite3
 ENV TRACKR_HTTPS=1
 EXPOSE 8080
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 4 app:app"]
