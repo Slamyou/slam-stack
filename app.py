@@ -211,6 +211,20 @@ def init_db():
                 ("regimen_update_20261128d", "completed")
             )
 
+
+        # Activate products that have a recorded positive dosage or amount
+        if not con.execute("SELECT 1 FROM settings WHERE key='status_update_20261128'").fetchone():
+            con.execute("""
+                UPDATE products
+                SET status='Active'
+                WHERE TRIM(COALESCE(dose, '')) != ''
+                  AND CAST(dose AS REAL) > 0
+            """)
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("status_update_20261128", "completed")
+            )
+
 def setting(key):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -251,22 +265,6 @@ def index():
         rows = con.execute("SELECT * FROM products ORDER BY CASE category WHEN 'PEDs' THEN 1 WHEN 'Peptides' THEN 2 WHEN 'Supplements' THEN 3 ELSE 4 END, name").fetchall()
     grouped = {c: [dict(r) for r in rows if r["category"] == c] for c in CATEGORIES}
     active = sum(1 for r in rows if r["status"] == "Active")
-    upcoming = []
-    today = datetime.now().date().isoformat()
-    for r in rows:
-        if r["next_date"]:
-            try:
-                delta = (datetime.fromisoformat(r["next_date"]).date() - datetime.now().date()).days
-                if 0 <= delta <= 7:
-                    upcoming.append(dict(r))
-            except ValueError:
-                pass
-    low_stock = [dict(r) for r in rows if r["track_inventory"] and r["stock_qty"] and r["reorder_at"]]
-    def is_low(r):
-        try: return float(r["stock_qty"]) <= float(r["reorder_at"])
-        except (ValueError, TypeError): return False
-    low_stock = [r for r in low_stock if is_low(r)]
-
     daily_pill_total = 0.0
     weekly_injection_total = 0.0
 
@@ -304,7 +302,6 @@ def index():
 
     return render_template(
         "index.html", grouped=grouped, total=len(rows), active=active,
-        upcoming=upcoming, low_stock=low_stock,
         daily_pill_total=round(daily_pill_total, 2),
         weekly_injection_total=round(weekly_injection_total, 2)
     )
