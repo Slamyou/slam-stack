@@ -25,7 +25,7 @@
           <span class="status status-{{ p.status|lower|replace(' ','-') }}">{{ p.status }}</span>
         </div>
         {% if p.route or p.next_date or p.notes %}<div class="product-extra">{% if p.route %}<span>{{ p.route }}</span>{% endif %}{% if p.next_date %}<span>Next: {{ p.next_date }}</span>{% endif %}{% if p.notes %}<p>{{ p.notes }}</p>{% endif %}</div>{% endif %}
-        {% if p.track_inventory %}<div class="inventory-line">Inventory: {{ p.stock_qty or "Not entered" }} {{ p.stock_unit }}{% if p.pack_size %} · Pack/vial: {{ p.pack_size }}{% endif %}{% if p.expiry %} · Exp: {{ p.expiry }}{% endif %}</div>{% endif %}
+        {% if p.track_inventory %}<div class="inventory-line">Inventory: {{ p.stock_qty or "Not entered" }} {{ p.stock_unit }}{% if p.pack_size %} · Pack/vial: {{ p.pack_size }}{% endif %}</div>{% endif %}
         {% if is_admin %}<div class="row-actions"><button class="text-btn" onclick='editProduct({{ p|tojson }})'>Edit</button><form method="post" action="{{ url_for('delete_product',pid=p.id) }}" onsubmit="return confirm('Delete {{ p.name|e }}?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-btn danger-text">Delete</button></form></div>{% endif %}
       </article>
     {% else %}<p class="empty">No products yet.</p>{% endfor %}
@@ -35,7 +35,7 @@
 {% if is_admin %}
 <div class="modal-backdrop" id="productModal" hidden>
   <div class="modal">
-    <div class="modal-head"><div><div class="eyebrow">PRODUCT DETAILS</div><h2 id="modalTitle">Add product</h2></div><button class="close" onclick="closeProduct()">×</button></div>
+    <div class="modal-head"><div><div class="eyebrow">PRODUCT DETAILS</div><h2 id="modalTitle">Add product</h2></div><button type="button" class="close" onclick="closeProduct()" aria-label="Close">×</button></div>
     <form method="post" action="{{ url_for('save_product') }}" class="product-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" id="f-id">
       <div class="form-grid">
@@ -57,7 +57,6 @@
         <label>Quantity on hand<input name="stock_qty" id="f-stock_qty" type="number" min="0" step="any"></label>
         <label>Stock unit<input name="stock_unit" id="f-stock_unit" placeholder="vials, tablets, bottles"></label>
         <label>Pack / vial size<input name="pack_size" id="f-pack_size" placeholder="Optional"></label>
-        <label>Expiry date<input name="expiry" id="f-expiry" type="date"></label>
         <label>Reorder alert at<input name="reorder_at" id="f-reorder_at" type="number" min="0" step="any"></label>
       </div>
       <div class="modal-actions"><button type="button" class="btn ghost" onclick="closeProduct()">Cancel</button><button class="btn primary">Save product</button></div>

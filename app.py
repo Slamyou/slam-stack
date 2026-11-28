@@ -175,13 +175,14 @@ def save_product():
         "stock_qty": request.form.get("stock_qty","").strip(),
         "stock_unit": request.form.get("stock_unit","").strip(),
         "pack_size": request.form.get("pack_size","").strip(),
-        "expiry": request.form.get("expiry",""),
+        "expiry": "",
         "reorder_at": request.form.get("reorder_at","").strip(),
     }
     with db() as con:
         if pid:
-            existing = con.execute("SELECT id FROM products WHERE id=?", (pid,)).fetchone()
+            existing = con.execute("SELECT id, expiry FROM products WHERE id=?", (pid,)).fetchone()
             if not existing: abort(404)
+            fields["expiry"] = existing["expiry"] or ""
             con.execute("""UPDATE products SET category=:category,name=:name,status=:status,dose=:dose,unit=:unit,
                 frequency=:frequency,administrations_week=:administrations_week,route=:route,start_date=:start_date,
                 end_date=:end_date,next_date=:next_date,notes=:notes,track_inventory=:track_inventory,

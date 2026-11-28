@@ -33,3 +33,6 @@
         height: 46px;
     }
 }
+
+/* Ensure closed modals are actually hidden */
+.modal-backdrop[hidden] { display: none !important; }
