@@ -112,6 +112,45 @@ def init_db():
                 ("regimen_update_20261128b", "completed")
             )
 
+
+        # One-time supplement tablet and injection-route update
+        if not con.execute("SELECT 1 FROM settings WHERE key='regimen_update_20261128c'").fetchone():
+            tablet_updates = [
+                ("6", "tablet", "Daily", "Creatine"),
+                ("2", "tablet", "Daily", "Ashwagandha"),
+                ("2", "tablet", "Daily", "Citrulline Malate"),
+                ("2", "tablet", "Daily", "Magnesium"),
+                ("2", "tablet", "Daily", "Omega-3"),
+                ("1", "tablet", "Daily", "Vitamin B12"),
+                ("2", "tablet", "Daily", "Vitamin D3 + K2"),
+                ("0.5", "tablet", "Daily", "Zinc"),
+                ("4", "tablet", "Daily", "Dianabol"),
+            ]
+            for dose, unit, frequency, name in tablet_updates:
+                con.execute(
+                    "UPDATE products SET dose=?, unit=?, frequency=? WHERE name=?",
+                    (dose, unit, frequency, name)
+                )
+
+            injection_products = [
+                "Testosterone Cypionate",
+                "Deca (Nandrolone Decanoate)",
+                "Melanotan II",
+                "GHK-Cu",
+                "Retatrutide",
+                "CJC-1295 (No DAC) + Ipamorelin",
+            ]
+            for name in injection_products:
+                con.execute(
+                    "UPDATE products SET route='Injection' WHERE name=?",
+                    (name,)
+                )
+
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("regimen_update_20261128c", "completed")
+            )
+
 def setting(key):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -167,7 +206,46 @@ def index():
         try: return float(r["stock_qty"]) <= float(r["reorder_at"])
         except (ValueError, TypeError): return False
     low_stock = [r for r in low_stock if is_low(r)]
-    return render_template("index.html", grouped=grouped, total=len(rows), active=active, upcoming=upcoming, low_stock=low_stock)
+
+    daily_pill_total = 0.0
+    weekly_injection_total = 0.0
+
+    for product in rows:
+        unit = (product["unit"] or "").strip().lower()
+        frequency = (product["frequency"] or "").strip().lower()
+        route = (product["route"] or "").strip().lower()
+
+        if unit in ("tablet", "tablets", "tab", "tabs") and "daily" in frequency:
+            try:
+                daily_pill_total += float(product["dose"] or 0)
+            except (ValueError, TypeError):
+                pass
+
+        if "injection" in route:
+            try:
+                if product["administrations_week"]:
+                    weekly_injection_total += float(product["administrations_week"])
+                elif "daily" in frequency:
+                    weekly_injection_total += 7
+                elif "twice weekly" in frequency:
+                    weekly_injection_total += 2
+                elif "weekly" in frequency:
+                    weekly_injection_total += 1
+                elif frequency.startswith("every "):
+                    parts = frequency.split()
+                    if len(parts) >= 3 and "day" in parts[2]:
+                        days = float(parts[1])
+                        if days > 0:
+                            weekly_injection_total += 7 / days
+            except (ValueError, TypeError):
+                pass
+
+    return render_template(
+        "index.html", grouped=grouped, total=len(rows), active=active,
+        upcoming=upcoming, low_stock=low_stock,
+        daily_pill_total=round(daily_pill_total, 2),
+        weekly_injection_total=round(weekly_injection_total, 2)
+    )
 
 @app.route("/setup", methods=["GET","POST"])
 def setup():

@@ -36,3 +36,7 @@
 
 /* Ensure closed modals are actually hidden */
 .modal-backdrop[hidden] { display: none !important; }
+
+
+/* Six dashboard statistics */
+.stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

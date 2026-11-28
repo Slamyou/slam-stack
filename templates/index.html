@@ -12,6 +12,8 @@
   <div class="stat"><small>ACTIVE</small><strong>{{ active }}</strong><span>Marked active</span></div>
   <div class="stat"><small>UPCOMING</small><strong>{{ upcoming|length }}</strong><span>Planned in next 7 days</span></div>
   <div class="stat"><small>LOW STOCK</small><strong>{{ low_stock|length }}</strong><span>Optional inventory flags</span></div>
+  <div class="stat"><small>DAILY PILL TOTAL</small><strong>{{ daily_pill_total }}</strong><span>Tablets per day</span></div>
+  <div class="stat"><small>WEEKLY INJECTION TOTAL</small><strong>{{ weekly_injection_total }}</strong><span>Administrations per week</span></div>
 </section>
 <div class="section-head"><div><div class="eyebrow">YOUR LIBRARY</div><h2>Products & compounds</h2></div>{% if is_admin %}<button class="btn primary" onclick="openProduct()">＋ Add product</button>{% endif %}</div>
 <div class="category-grid">
