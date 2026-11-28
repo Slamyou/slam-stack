@@ -54,6 +54,30 @@ def init_db():
                 for name in names:
                     con.execute("INSERT INTO products(category,name) VALUES(?,?)", (category, name))
 
+        # One-time update of existing Slam' Stack product records
+        if not con.execute("SELECT 1 FROM settings WHERE key='regimen_update_20261128'").fetchone():
+            updates = [
+                ("40", "mg", "Daily", "Dianabol", None),
+                ("200", "mg", "Weekly", "Deca (Nandrolone Decanoate)", None),
+                ("250", "mcg", "Daily", "Melanotan II", None),
+                ("10", "mg", "Daily", "Cialis (Tadalafil)", "PEDs"),
+            ]
+            for dose, unit, frequency, name, category in updates:
+                if category:
+                    con.execute(
+                        "UPDATE products SET dose=?, unit=?, frequency=?, category=? WHERE name=?",
+                        (dose, unit, frequency, category, name)
+                    )
+                else:
+                    con.execute(
+                        "UPDATE products SET dose=?, unit=?, frequency=? WHERE name=?",
+                        (dose, unit, frequency, name)
+                    )
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("regimen_update_20261128", "completed")
+            )
+
 def setting(key):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
