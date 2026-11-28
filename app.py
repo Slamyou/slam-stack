@@ -1,3 +1,4 @@
+import math
 import os, sqlite3, secrets
 from datetime import datetime
 from functools import wraps
@@ -151,6 +152,65 @@ def init_db():
                 ("regimen_update_20261128c", "completed")
             )
 
+
+        # Corrected tablet quantities and injection routes
+        if not con.execute("SELECT 1 FROM settings WHERE key='regimen_update_20261128d'").fetchone():
+            tablet_updates = [
+                ("6", "Creatine"),
+                ("2", "Ashwagandha"),
+                ("2", "Citrulline Malate"),
+                ("2", "Magnesium"),
+                ("2", "Omega-3"),
+                ("1", "Vitamin B12"),
+                ("1", "Vitamin D3 + K2"),
+                ("0.5", "Zinc"),
+                ("4", "Dianabol"),
+                ("1", "Cialis (Tadalafil)"),
+            ]
+            for dose, name in tablet_updates:
+                con.execute(
+                    "UPDATE products SET dose=?, unit='tablet', frequency='Daily' WHERE name=?",
+                    (dose, name)
+                )
+
+            other_updates = [
+                ("300", "mg", "Weekly", "Testosterone Cypionate"),
+                ("200", "mg", "Weekly", "Deca (Nandrolone Decanoate)"),
+                ("250", "mcg", "Daily", "Melanotan II"),
+                ("2.5", "mg", "Daily", "GHK-Cu"),
+                ("750", "mcg", "Every 4 days", "Retatrutide"),
+                ("4.5", "units", "Daily", "CJC-1295 (No DAC) + Ipamorelin"),
+            ]
+            for dose, unit, frequency, name in other_updates:
+                con.execute(
+                    "UPDATE products SET dose=?, unit=?, frequency=? WHERE name=?",
+                    (dose, unit, frequency, name)
+                )
+
+            for name in [
+                "Testosterone Cypionate",
+                "Deca (Nandrolone Decanoate)",
+                "Melanotan II",
+                "GHK-Cu",
+                "Retatrutide",
+                "CJC-1295 (No DAC) + Ipamorelin",
+            ]:
+                con.execute(
+                    "UPDATE products SET route='Injection' WHERE name=?",
+                    (name,)
+                )
+
+            con.execute(
+                "UPDATE products SET category='PEDs' WHERE name='Cialis (Tadalafil)'"
+            )
+            con.execute(
+                "UPDATE products SET frequency='Daily' WHERE category='Supplements'"
+            )
+            con.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?)",
+                ("regimen_update_20261128d", "completed")
+            )
+
 def setting(key):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -215,7 +275,7 @@ def index():
         frequency = (product["frequency"] or "").strip().lower()
         route = (product["route"] or "").strip().lower()
 
-        if unit in ("tablet", "tablets", "tab", "tabs") and "daily" in frequency:
+        if product["category"] in ("PEDs", "Supplements") and unit in ("tablet", "tablets", "tab", "tabs") and "daily" in frequency:
             try:
                 daily_pill_total += float(product["dose"] or 0)
             except (ValueError, TypeError):
@@ -225,20 +285,22 @@ def index():
             try:
                 if product["administrations_week"]:
                     weekly_injection_total += float(product["administrations_week"])
-                elif "daily" in frequency:
-                    weekly_injection_total += 7
                 elif "twice weekly" in frequency:
                     weekly_injection_total += 2
+                elif "daily" in frequency:
+                    weekly_injection_total += 7
                 elif "weekly" in frequency:
                     weekly_injection_total += 1
                 elif frequency.startswith("every "):
                     parts = frequency.split()
-                    if len(parts) >= 3 and "day" in parts[2]:
+                    if len(parts) >= 3 and parts[2].startswith("day"):
                         days = float(parts[1])
                         if days > 0:
                             weekly_injection_total += 7 / days
             except (ValueError, TypeError):
                 pass
+
+    weekly_injection_total = math.ceil(weekly_injection_total)
 
     return render_template(
         "index.html", grouped=grouped, total=len(rows), active=active,
