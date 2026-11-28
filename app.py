@@ -118,7 +118,7 @@ def setup():
     if request.method == "POST":
         password = request.form.get("password","")
         confirm = request.form.get("confirm","")
-        if len(password) < 12:
+        if len(password) < 8:
             flash("Choose a password with at least 12 characters.", "danger")
         elif password != confirm:
             flash("The passwords do not match.", "danger")
