@@ -418,10 +418,10 @@ def calculator():
 
 @app.route("/manifest.webmanifest")
 def manifest():
-    return jsonify({"name":"Slam\' Stack Personal Manager","short_name":"Slam\' Stack","start_url":"/","display":"standalone","background_color":"#171421","theme_color":"#171421","icons":[{
-    "src":"/static/slam-stack-logo.jpg",
+    return jsonify({"name":"Slam\' Stack Personal Manager","short_name":"Slam\' Stack","start_url":"/","display":"standalone","background_color":"#000000","theme_color":"#000000","icons":[{
+    "src":"/static/slam-stack-logo.webp",
     "sizes":"any",
-    "type":"image/jpeg",
+    "type":"image/webp",
     "purpose":"any"
 }]})
 

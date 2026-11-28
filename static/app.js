@@ -20,3 +20,31 @@ document.addEventListener('click', function(event) {
     const modal = document.getElementById('productModal');
     if (modal && event.target === modal) closeProduct();
 });
+
+
+/* Show the original Slam' Stack logo when opened as an installed app. */
+(function () {
+    const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+
+    if (!standalone) return;
+
+    try {
+        if (sessionStorage.getItem('slamLaunchShown') === '1') return;
+        sessionStorage.setItem('slamLaunchShown', '1');
+    } catch (_) {}
+
+    document.body.classList.add('pwa-launching');
+
+    const screen = document.getElementById('launch-screen');
+    if (!screen) return;
+
+    window.setTimeout(function () {
+        screen.classList.add('is-hiding');
+        window.setTimeout(function () {
+            document.body.classList.remove('pwa-launching');
+            screen.remove();
+        }, 700);
+    }, 1400);
+})();
